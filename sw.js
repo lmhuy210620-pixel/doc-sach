@@ -1,5 +1,5 @@
 // Lưu sẵn giao diện app để mở được cả khi không có mạng.
-const CACHE = 'docsach-v1';
+const CACHE = 'docsach-v2';
 const CORE = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest',
   'vendor/pdf.min.mjs', 'vendor/pdf.worker.min.mjs', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 

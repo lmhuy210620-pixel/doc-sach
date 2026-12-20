@@ -55,11 +55,46 @@ button { font: inherit; }
 /* ---------- Đọc ---------- */
 .reader-top { gap: 2px; padding-left: 4px; padding-right: 4px; }
 .book-title { flex: 1; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.viewer { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; background: #d9d2c3; padding: 8px;
-  display: flex; }
-.page { position: relative; margin: auto; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); flex: none;
+.viewer { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; padding: 12px 16px 12px 10px; display: flex;
+  /* mặt bàn gỗ tối phía sau cuốn sách */
+  background:
+    radial-gradient(ellipse 120% 80% at 50% 45%, rgba(255,220,170,.10), rgba(0,0,0,0) 60%),
+    repeating-linear-gradient(92deg, rgba(0,0,0,.05) 0 3px, rgba(255,255,255,.015) 3px 9px, rgba(0,0,0,.04) 9px 14px),
+    linear-gradient(180deg, #5b4331 0%, #4a3527 55%, #3a2a1f 100%); }
+.viewer.turning { overflow: hidden; }
+.stage { position: relative; margin: auto; flex: none; perspective: 3000px; perspective-origin: 50% 50%; }
+
+/* giấy: màu ngà, có thớ giấy li ti */
+.paper { background-color: #fbf6ea;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .34 0 0 0 0 .22 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 60% 40%, rgba(255,255,255,.5), rgba(0,0,0,0) 70%),
+    linear-gradient(180deg, #fcf8ee, #f6efdf); isolation: isolate; }
+/* chữ in thấm vào giấy: nền trắng của PDF thành màu giấy */
+.paper > canvas { mix-blend-mode: multiply; }
+.page { position: absolute; inset: 0; border-radius: 1px 4px 4px 1px;
   --scale-round-x: 1px; --scale-round-y: 1px; }
-.page canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+/* gáy sách bên trái (chỗ giấy cong vào) + mép phải hơi sáng */
+.page::before, .face::before, .under::before { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(90deg, rgba(70,45,20,.28) 0, rgba(70,45,20,.12) 2%, rgba(70,45,20,.04) 5%, rgba(0,0,0,0) 9%,
+    rgba(0,0,0,0) 93%, rgba(70,45,20,.05) 98%, rgba(255,255,255,.3) 100%); }
+.page canvas, .face canvas, .under canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ---------- tờ giấy đang lật ---------- */
+.leaf { position: absolute; inset: 0; z-index: 6; transform-origin: 0 50%; transform-style: preserve-3d;
+  pointer-events: none; will-change: transform; }
+.face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  border-radius: 1px 4px 4px 1px; }
+.face.back { transform: rotateY(180deg); background-color: #f8f2e4; }
+.face.back::before { transform: scaleX(-1); }
+.show-through { position: absolute; inset: 0; transform: scaleX(-1); opacity: .07; }
+.show-through canvas { mix-blend-mode: multiply; }
+.face .shade { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; }
+.face.front .shade { background: linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,.04) 55%, rgba(255,255,255,.18) 80%, rgba(0,0,0,.22) 100%); }
+.face.back .shade { background: linear-gradient(270deg, rgba(0,0,0,.25) 0%, rgba(0,0,0,.06) 30%, rgba(0,0,0,0) 70%); }
+.under { position: absolute; inset: 0; z-index: 5; border-radius: 1px 4px 4px 1px; overflow: hidden; }
+.cast { position: absolute; top: 0; bottom: 0; z-index: 4; pointer-events: none;
+  background: linear-gradient(90deg, rgba(30,15,0,.38), rgba(30,15,0,.12) 40%, rgba(0,0,0,0)); }
+
 .marks-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .mark { position: absolute; background: rgba(255, 214, 0, .42); mix-blend-mode: multiply; border-radius: 2px; }
 .mark.has-note { background: rgba(255, 190, 0, .5); border-bottom: 2px solid #e0a800; }
@@ -78,6 +113,17 @@ button { font: inherit; }
 .sel-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(70px + var(--safe-bottom));
   display: flex; gap: 6px; background: #fff; padding: 8px; border-radius: 14px; z-index: 40;
   box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+
+/* thanh công cụ màu da nâu cho hợp với bàn đọc */
+#reader .reader-top { background: #2b2019; color: #f3e9d6; }
+#reader .book-title { font-family: Georgia, "Times New Roman", serif; font-weight: 500; letter-spacing: .2px; }
+#reader .bottombar { background: #2b2019; border-top: 1px solid #3d2f25; }
+#reader .nav-btn { background: #3e3027; color: #f3e9d6; }
+#reader .page-info { color: #f3e9d6; font-family: Georgia, "Times New Roman", serif; font-weight: 500; }
+/* chạm giữa trang: ẩn thanh công cụ để chỉ còn cuốn sách */
+#reader.immersive .reader-top, #reader.immersive .bottombar { display: none; }
+#reader.immersive .viewer { padding-top: calc(12px + var(--safe-top)); padding-bottom: calc(12px + var(--safe-bottom)); }
+#reader.immersive .sel-bar { bottom: calc(20px + var(--safe-bottom)); }
 
 /* ---------- Bảng trượt ---------- */
 .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 60; display: flex; align-items: flex-end; }
