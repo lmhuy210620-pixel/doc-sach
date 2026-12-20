@@ -1,0 +1,121 @@
+:root {
+  --green: #2f5d50;
+  --green-dark: #23463c;
+  --paper: #f6f1e7;
+  --ink: #2a2a2a;
+  --muted: #7a7468;
+  --yellow: #ffe066;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+button { font: inherit; }
+[hidden] { display: none !important; }
+
+.screen { display: none; height: 100%; flex-direction: column; }
+.screen.active { display: flex; }
+
+.topbar { display: flex; align-items: center; gap: 8px; background: var(--green); color: #fff;
+  padding: calc(10px + var(--safe-top)) 12px 10px; flex: none; }
+.topbar h1 { font-size: 20px; margin: 0; flex: 1; }
+
+.btn { border: 0; border-radius: 10px; padding: 9px 14px; background: #e8e2d4; color: var(--ink);
+  font-size: 15px; cursor: pointer; display: inline-block; }
+.btn.primary { background: #fff; color: var(--green); font-weight: 600; }
+.sheet .btn.primary { background: var(--green); color: #fff; }
+.btn.yellow { background: var(--yellow); font-weight: 600; }
+.btn.ghost { background: transparent; }
+.btn.danger { background: transparent; color: #c0392b; }
+.icon-btn { border: 0; background: transparent; color: #fff; font-size: 24px; min-width: 40px; height: 40px;
+  border-radius: 8px; cursor: pointer; }
+.icon-btn.dark { color: var(--ink); }
+.icon-btn:active { background: rgba(255,255,255,.15); }
+
+/* ---------- Tủ sách ---------- */
+.book-list { flex: 1; overflow-y: auto; padding: 14px 12px calc(20px + var(--safe-bottom));
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 16px; align-content: start; }
+.book { background: #fff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.12);
+  display: flex; flex-direction: column; cursor: pointer; position: relative; }
+.book img, .book .noimg { width: 100%; aspect-ratio: 3/4; object-fit: cover; background: #ddd6c6; display: block; }
+.book .meta { padding: 8px 10px 10px; }
+.book .name { font-size: 14px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden; }
+.book .prog-text { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.book .bar { height: 4px; background: #eee6d6; border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.book .bar > i { display: block; height: 100%; background: var(--green); }
+.book .del { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 15px; border: 0;
+  background: rgba(0,0,0,.45); color: #fff; font-size: 15px; cursor: pointer; }
+.empty { text-align: center; color: var(--muted); padding: 40px 24px; position: absolute; top: 90px; left: 0; right: 0; }
+.toast { position: fixed; left: 50%; bottom: calc(24px + var(--safe-bottom)); transform: translateX(-50%);
+  background: rgba(0,0,0,.8); color: #fff; padding: 10px 16px; border-radius: 20px; font-size: 14px; z-index: 50;
+  max-width: 90vw; text-align: center; }
+
+/* ---------- Đọc ---------- */
+.reader-top { gap: 2px; padding-left: 4px; padding-right: 4px; }
+.book-title { flex: 1; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.viewer { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; background: #d9d2c3; padding: 8px;
+  display: flex; }
+.page { position: relative; margin: auto; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.2); flex: none;
+  --scale-round-x: 1px; --scale-round-y: 1px; }
+.page canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.marks-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.mark { position: absolute; background: rgba(255, 214, 0, .42); mix-blend-mode: multiply; border-radius: 2px; }
+.mark.has-note { background: rgba(255, 190, 0, .5); border-bottom: 2px solid #e0a800; }
+.note-pin { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -4px; border-radius: 10px;
+  background: #e0a800; color: #fff; font-size: 12px; line-height: 20px; text-align: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.mark.flash { animation: flash 1.2s ease 2; }
+@keyframes flash { 50% { background: rgba(255, 140, 0, .7); } }
+
+.bottombar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  background: #fffdf8; border-top: 1px solid #e3dccb; padding: 8px 10px calc(8px + var(--safe-bottom)); }
+.nav-btn { border: 0; background: #ece5d5; border-radius: 10px; padding: 10px 16px; font-size: 16px; min-width: 90px; }
+.nav-btn:disabled { opacity: .35; }
+.page-info { border: 0; background: transparent; font-size: 16px; font-weight: 600; padding: 8px 12px; color: var(--ink); }
+
+.sel-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(70px + var(--safe-bottom));
+  display: flex; gap: 6px; background: #fff; padding: 8px; border-radius: 14px; z-index: 40;
+  box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+
+/* ---------- Bảng trượt ---------- */
+.sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 60; display: flex; align-items: flex-end; }
+.sheet { background: #fffdf8; width: 100%; max-width: 640px; margin: 0 auto; border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(16px + var(--safe-bottom)); max-height: 85vh; display: flex; flex-direction: column; }
+.sheet.tall { height: 75vh; }
+.sheet h2 { margin: 0 0 10px; font-size: 18px; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; }
+.sheet-head h2 { margin: 0; }
+.sheet blockquote { margin: 0 0 10px; padding: 8px 10px; background: #fff3b8; border-left: 4px solid #e0a800;
+  font-size: 14px; max-height: 120px; overflow: auto; border-radius: 4px; }
+.sheet textarea, .sheet input { width: 100%; font-size: 16px; padding: 10px; border: 1px solid #d8d0bf; border-radius: 10px;
+  background: #fff; font-family: inherit; }
+.sheet-actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+.spacer { flex: 1; }
+.notes-list { overflow-y: auto; flex: 1; margin-top: 8px; }
+.note-item { padding: 12px 4px; border-bottom: 1px solid #eee6d6; cursor: pointer; }
+.note-item .pg { font-size: 12px; color: var(--muted); }
+.note-item .q { background: #fff3b8; padding: 2px 4px; font-size: 14px; display: inline; line-height: 1.6;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.note-item .n { margin-top: 6px; font-size: 14px; white-space: pre-wrap; }
+.notes-empty { color: var(--muted); padding: 20px 4px; }
+
+/* ---------- Lớp chữ của pdf.js (rút gọn từ pdf_viewer.css) ---------- */
+.textLayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-align: initial; opacity: 1;
+  -webkit-text-size-adjust: none; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 2;
+  caret-color: transparent;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer span, .textLayer br { color: transparent; position: absolute; white-space: pre; cursor: text;
+  transform-origin: 0% 0%; -webkit-user-select: text; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1; --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgba(0, 110, 255, .28); color: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default;
+  -webkit-user-select: none; user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }

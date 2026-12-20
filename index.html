@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Đọc Sách</title>
+<meta name="theme-color" content="#2f5d50">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Đọc Sách">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ============ THƯ VIỆN ============ -->
+<section id="library" class="screen active">
+  <header class="topbar">
+    <h1>Tủ sách</h1>
+    <label class="btn primary" for="fileInput">+ Thêm sách</label>
+    <input id="fileInput" type="file" accept="application/pdf,.pdf" multiple hidden>
+  </header>
+  <div id="bookList" class="book-list"></div>
+  <div id="emptyState" class="empty" hidden>
+    <p>Chưa có sách nào.</p>
+    <p>Bấm <b>+ Thêm sách</b> để chọn file PDF từ máy (ứng dụng Tệp, iCloud Drive…).</p>
+  </div>
+  <div id="importStatus" class="toast" hidden></div>
+</section>
+
+<!-- ============ ĐỌC SÁCH ============ -->
+<section id="reader" class="screen">
+  <header class="topbar reader-top">
+    <button id="backBtn" class="icon-btn" aria-label="Về tủ sách">‹</button>
+    <div id="bookTitle" class="book-title"></div>
+    <button id="zoomOutBtn" class="icon-btn" aria-label="Thu nhỏ">−</button>
+    <button id="zoomInBtn" class="icon-btn" aria-label="Phóng to">+</button>
+    <button id="notesBtn" class="icon-btn" aria-label="Ghi chú">☰</button>
+  </header>
+
+  <div id="viewer" class="viewer">
+    <div id="page" class="page">
+      <canvas id="canvas"></canvas>
+      <div id="marks" class="marks-layer"></div>
+      <div id="textLayer" class="textLayer"></div>
+    </div>
+  </div>
+
+  <footer class="bottombar">
+    <button id="prevBtn" class="nav-btn" aria-label="Trang trước">‹ Trước</button>
+    <button id="pageInfo" class="page-info">– / –</button>
+    <button id="nextBtn" class="nav-btn" aria-label="Trang sau">Sau ›</button>
+  </footer>
+
+  <!-- thanh công cụ khi chọn chữ -->
+  <div id="selBar" class="sel-bar" hidden>
+    <button id="hlBtn" class="btn yellow">Bôi vàng</button>
+    <button id="noteBtn" class="btn">Ghi chú</button>
+    <button id="selCancel" class="btn ghost">Huỷ</button>
+  </div>
+</section>
+
+<!-- ============ HỘP THOẠI GHI CHÚ ============ -->
+<div id="noteDialog" class="sheet-backdrop" hidden>
+  <div class="sheet">
+    <blockquote id="noteQuote"></blockquote>
+    <textarea id="noteText" rows="5" placeholder="Viết cảm nghĩ của anh về đoạn này…"></textarea>
+    <div class="sheet-actions">
+      <button id="noteDelete" class="btn danger">Xoá</button>
+      <span class="spacer"></span>
+      <button id="noteCancel" class="btn ghost">Đóng</button>
+      <button id="noteSave" class="btn primary">Lưu</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ DANH SÁCH GHI CHÚ ============ -->
+<div id="notesPanel" class="sheet-backdrop" hidden>
+  <div class="sheet tall">
+    <div class="sheet-head">
+      <h2>Bôi vàng &amp; ghi chú</h2>
+      <button id="notesClose" class="icon-btn dark" aria-label="Đóng">✕</button>
+    </div>
+    <div id="notesList" class="notes-list"></div>
+  </div>
+</div>
+
+<!-- ============ NHẢY TRANG ============ -->
+<div id="gotoDialog" class="sheet-backdrop" hidden>
+  <div class="sheet">
+    <h2>Đi đến trang</h2>
+    <input id="gotoInput" type="number" inputmode="numeric" min="1">
+    <div class="sheet-actions">
+      <span class="spacer"></span>
+      <button id="gotoCancel" class="btn ghost">Huỷ</button>
+      <button id="gotoOk" class="btn primary">Đi</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
