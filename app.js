@@ -157,7 +157,6 @@ const R = {
   zoom: 1,
   marks: [],
   renderToken: 0,
-  renderTask: null,
   textLayer: null,
   sel: null, // vùng chữ đang chọn: {rects, text}
 };
@@ -174,6 +173,7 @@ async function openBook(id) {
     return toast('Không mở được sách: ' + (err.message || err), 5000);
   }
   $('importStatus').hidden = true;
+  clearPageCache();
   R.book = book;
   R.zoom = book.zoom || 1;
   R.marks = await marksOf(id);
@@ -184,13 +184,15 @@ async function openBook(id) {
 }
 
 function closeBook() {
-  R.renderTask?.cancel();
+  turning?.cleanup();
   R.textLayer?.cancel();
+  clearPageCache();
   R.task?.destroy();
   R.task = null;
   R.pdf = null;
   R.book = null;
   hideSelBar();
+  $('reader').classList.remove('immersive');
   show('library');
   renderLibrary();
 }
@@ -219,30 +221,23 @@ async function goTo(n, { keepScroll = false } = {}) {
   await renderPage(keepScroll);
 }
 
-async function renderPage(keepScroll) {
-  const token = ++R.renderToken;
-  R.renderTask?.cancel();
-  R.textLayer?.cancel();
+/* ---------- vẽ trang (có bộ nhớ đệm để lật trang tức thì) ---------- */
+const pageCache = new Map(); // khoá "trang|tỉ lệ|dpr" -> Promise<{canvas, viewport, page, scale}>
+const CACHE_MAX = 6;
 
-  const page = await R.pdf.getPage(R.page);
-  if (token !== R.renderToken) return;
-
-  const viewerEl = $('viewer');
-  const avail = viewerEl.clientWidth - 16;
-  const availH = viewerEl.clientHeight - 16;
+function fitScale(page) {
+  const v = $('viewer');
+  const availW = v.clientWidth - 26; // chừa chỗ cho mép giấy và bóng
+  const availH = v.clientHeight - 24;
   const base = page.getViewport({ scale: 1 });
   // vừa khít chiều rộng; trên màn ngang/máy tính thì vừa cả chiều cao
-  let fit = avail / base.width;
-  if (viewerEl.clientWidth > viewerEl.clientHeight) fit = Math.min(fit, availH / base.height);
-  const scale = fit * R.zoom;
+  let fit = availW / base.width;
+  if (v.clientWidth > v.clientHeight) fit = Math.min(fit, availH / base.height);
+  return fit * R.zoom;
+}
+
+async function renderToCanvas(page, scale) {
   const viewport = page.getViewport({ scale });
-
-  const pageEl = $('page');
-  pageEl.style.width = `${Math.floor(viewport.width)}px`;
-  pageEl.style.height = `${Math.floor(viewport.height)}px`;
-  pageEl.style.setProperty('--scale-factor', scale);
-  pageEl.style.setProperty('--total-scale-factor', scale);
-
   // canvas sắc nét theo mật độ điểm ảnh, giới hạn để iPhone không hết bộ nhớ
   const canvas = document.createElement('canvas');
   let dpr = window.devicePixelRatio || 1;
@@ -250,26 +245,90 @@ async function renderPage(keepScroll) {
   if (viewport.width * viewport.height * dpr * dpr > maxPixels) dpr = Math.sqrt(maxPixels / (viewport.width * viewport.height));
   canvas.width = Math.floor(viewport.width * dpr);
   canvas.height = Math.floor(viewport.height * dpr);
-  canvas.id = 'canvas';
-
-  R.renderTask = page.render({
+  await page.render({
     canvas,
     canvasContext: canvas.getContext('2d'),
     viewport,
     transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
-  });
+  }).promise;
+  return { canvas, viewport, page, scale };
+}
+
+async function getRendered(n) {
+  const pdf = R.pdf;
+  const page = await pdf.getPage(n);
+  const scale = fitScale(page);
+  const key = `${n}|${scale.toFixed(4)}|${window.devicePixelRatio || 1}`;
+  let p = pageCache.get(key);
+  if (p) {
+    pageCache.delete(key); // đưa lên cuối (mới dùng)
+  } else {
+    p = renderToCanvas(page, scale);
+    p.catch(() => pageCache.delete(key));
+  }
+  pageCache.set(key, p);
+  while (pageCache.size > CACHE_MAX) pageCache.delete(pageCache.keys().next().value);
+  return p;
+}
+
+function clearPageCache() {
+  for (const p of pageCache.values()) {
+    p.then((r) => { if (!r.canvas.isConnected) { r.canvas.width = 0; r.canvas.height = 0; } }).catch(() => {});
+  }
+  pageCache.clear();
+}
+
+function prefetch() {
+  if (!R.pdf || R.zoom > 1.5) return;
+  const pdf = R.pdf;
+  const go = () => {
+    if (R.pdf !== pdf) return;
+    for (const n of [R.page + 1, R.page - 1]) if (n >= 1 && n <= pdf.numPages) getRendered(n).catch(() => {});
+  };
+  (window.requestIdleCallback || ((f) => setTimeout(f, 150)))(go);
+}
+
+// mép giấy xếp chồng bên phải/dưới, dày mỏng theo số trang còn lại
+function pageEdges() {
+  const left = R.pdf ? (R.pdf.numPages - R.page) / Math.max(1, R.pdf.numPages - 1) : 0;
+  const n = Math.round(1 + left * 5);
+  const layers = [];
+  for (let i = 1; i <= n; i++) {
+    layers.push(`${i}px ${i * 0.6}px 0 0 ${i % 2 ? '#e6dcc6' : '#f8f2e4'}`);
+  }
+  layers.push(`${n + 1}px ${(n + 1) * 0.6}px 0 0 rgba(120,100,70,.35)`);
+  layers.push('0 10px 28px rgba(0,0,0,.45)', '0 2px 6px rgba(0,0,0,.3)');
+  return layers.join(',');
+}
+
+async function renderPage(keepScroll) {
+  const token = ++R.renderToken;
+  R.textLayer?.cancel();
+
+  let r;
   try {
-    await R.renderTask.promise;
+    r = await getRendered(R.page);
   } catch (err) {
     if (err?.name === 'RenderingCancelledException') return;
     throw err;
   }
   if (token !== R.renderToken) return;
-  $('canvas').replaceWith(canvas);
+  const { canvas, viewport, page, scale } = r;
+
+  const w = `${Math.floor(viewport.width)}px`, h = `${Math.floor(viewport.height)}px`;
+  const pageEl = $('page');
+  Object.assign($('stage').style, { width: w, height: h });
+  Object.assign(pageEl.style, { width: w, height: h, boxShadow: pageEdges() });
+  pageEl.style.setProperty('--scale-factor', scale);
+  pageEl.style.setProperty('--total-scale-factor', scale);
+  const old = pageEl.querySelector(':scope > canvas');
+  if (old !== canvas) old.replaceWith(canvas);
 
   // lớp chữ để chọn câu
   const tlEl = $('textLayer');
   tlEl.replaceChildren();
+  drawMarks();
+  if (!keepScroll) $('viewer').scrollTo(0, 0);
   R.textLayer = new pdfjsLib.TextLayer({
     textContentSource: page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }),
     container: tlEl,
@@ -284,15 +343,12 @@ async function renderPage(keepScroll) {
   const end = document.createElement('div');
   end.className = 'endOfContent';
   tlEl.appendChild(end);
-
-  drawMarks();
-  if (!keepScroll) viewerEl.scrollTo(0, 0);
+  prefetch();
 }
 
-function drawMarks() {
-  const layer = $('marks');
+function buildMarks(layer, pageNum) {
   layer.replaceChildren();
-  for (const m of R.marks.filter((m) => m.page === R.page)) {
+  for (const m of R.marks.filter((m) => m.page === pageNum)) {
     m.rects.forEach((r, i) => {
       const d = document.createElement('div');
       d.className = 'mark' + (m.note ? ' has-note' : '');
@@ -308,22 +364,150 @@ function drawMarks() {
       }
     });
   }
+  return layer;
 }
+const drawMarks = () => buildMarks($('marks'), R.page);
 
 function flashMark(id) {
-  document.querySelectorAll(`.mark[data-id="${id}"]`).forEach((d) => {
+  document.querySelectorAll(`#marks .mark[data-id="${id}"]`).forEach((d) => {
     d.classList.add('flash');
     d.scrollIntoView({ block: 'center' });
   });
 }
 
-/* ---------- lật trang ---------- */
-$('prevBtn').addEventListener('click', () => goTo(R.page - 1));
-$('nextBtn').addEventListener('click', () => goTo(R.page + 1));
+/* ---------- lật trang như sách thật ---------- */
+// Tờ giấy (leaf) xoay quanh gáy sách bên trái. p = 0: nằm phẳng trên trang, p = 1: đã lật hẳn sang trái.
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let turning = null;
+
+function copyCanvas(src) {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  c.getContext('2d').drawImage(src, 0, 0);
+  return c;
+}
+function paperSheet(cls) {
+  const d = document.createElement('div');
+  d.className = cls + ' paper';
+  return d;
+}
+// lấp nội dung trang n (ảnh + vết bôi vàng) vào một tờ giấy khi vẽ xong
+function fillSheet(sheet, n, withBack) {
+  return getRendered(n).then((r) => {
+    if (!sheet.isConnected && !turning) return;
+    sheet.prepend(copyCanvas(r.canvas));
+    sheet.append(buildMarks(Object.assign(document.createElement('div'), { className: 'marks-layer' }), n));
+    if (withBack) withBack.prepend(copyCanvas(r.canvas));
+  });
+}
+
+function beginTurn(dir) {
+  if (turning || !R.pdf) return null;
+  const target = R.page + dir;
+  if (target < 1 || target > R.pdf.numPages) return null;
+  hideSelBar();
+  getSelection()?.removeAllRanges();
+
+  const stage = $('stage');
+  const leaf = document.createElement('div');
+  leaf.className = 'leaf';
+  const front = paperSheet('face front');
+  const back = paperSheet('face back');
+  const showThrough = document.createElement('div'); // chữ mặt trước hằn mờ qua mặt sau tờ giấy
+  showThrough.className = 'show-through';
+  back.append(showThrough);
+  front.append(Object.assign(document.createElement('div'), { className: 'shade' }));
+  back.append(Object.assign(document.createElement('div'), { className: 'shade' }));
+  leaf.append(front, back);
+  const cast = document.createElement('div'); // bóng tờ giấy đổ xuống trang bên dưới
+  cast.className = 'cast';
+
+  let under = null;
+  let ready;
+  if (dir > 0) {
+    // tờ đang đọc lật đi, lộ ra trang sau ở bên dưới
+    front.prepend(copyCanvas($('page').querySelector(':scope > canvas')));
+    front.append($('marks').cloneNode(true));
+    showThrough.append(copyCanvas($('page').querySelector(':scope > canvas')));
+    under = paperSheet('under');
+    under.append(cast);
+    ready = fillSheet(under, target);
+    stage.append(under, leaf);
+  } else {
+    // trang trước lật ngược về, phủ lên trang đang đọc
+    ready = fillSheet(front, target, showThrough);
+    $('page').append(cast);
+    stage.append(leaf);
+  }
+  $('viewer').classList.add('turning');
+
+  const t = {
+    dir, target, leaf, under, cast, ready,
+    p: dir > 0 ? 0 : 1,
+    set(p) {
+      t.p = p = Math.min(1, Math.max(0, p));
+      const deg = -180 * p;
+      // hơi nâng tờ giấy lên khi đang lật cho có chiều sâu
+      leaf.style.transform = `rotateY(${deg}deg) translateZ(${Math.sin(Math.PI * p) * 2}px)`;
+      const lift = Math.sin(Math.PI * p);
+      front.querySelector('.shade').style.opacity = Math.min(1, p * 2.2);
+      back.querySelector('.shade').style.opacity = 1 - Math.max(0, p - 0.5) * 1.6;
+      const W = stage.clientWidth;
+      const edge = Math.max(0, Math.cos(Math.PI * p)) * W; // mép tờ giấy chiếu xuống trang
+      cast.style.left = `${edge}px`;
+      cast.style.width = `${W * (0.08 + 0.3 * lift)}px`;
+      cast.style.opacity = lift;
+    },
+    finish(complete) {
+      const to = complete === (dir > 0) ? 1 : 0;
+      const from = t.p;
+      const dur = reduceMotion.matches ? 0 : 140 + 520 * Math.abs(to - from);
+      const t0 = performance.now();
+      const ease = (x) => 1 - Math.pow(1 - x, 3);
+      return new Promise((resolve) => {
+        const step = async (now) => {
+          const k = dur ? Math.min(1, (now - t0) / dur) : 1;
+          t.set(from + (to - from) * ease(k));
+          if (k < 1) return requestAnimationFrame(step);
+          if (complete) {
+            await t.ready.catch(() => {});
+            await goTo(target);
+          }
+          t.cleanup();
+          resolve(complete);
+        };
+        requestAnimationFrame(step);
+      });
+    },
+    cleanup() {
+      leaf.remove();
+      under?.remove();
+      cast.remove();
+      $('viewer').classList.remove('turning');
+      turning = null;
+    },
+  };
+  t.set(t.p);
+  turning = t;
+  return t;
+}
+
+async function turnPage(dir) {
+  if (turning) return;
+  if (reduceMotion.matches || $('viewer').scrollWidth > $('viewer').clientWidth + 2) return goTo(R.page + dir);
+  const t = beginTurn(dir);
+  if (!t) return;
+  await t.ready.catch(() => {});
+  return t.finish(true);
+}
+
+$('prevBtn').addEventListener('click', () => turnPage(-1));
+$('nextBtn').addEventListener('click', () => turnPage(1));
 document.addEventListener('keydown', (e) => {
-  if (!R.book || e.target.closest('input, textarea')) return;
-  if (e.key === 'ArrowRight' || e.key === 'PageDown') goTo(R.page + 1);
-  if (e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(R.page - 1);
+  if (!R.book || e.target.closest('input, textarea') || !$('noteDialog').hidden) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); turnPage(1); }
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') turnPage(-1);
 });
 
 function setZoom(z) {
@@ -334,11 +518,16 @@ function setZoom(z) {
 $('zoomInBtn').addEventListener('click', () => setZoom(ZOOMS.find((z) => z > R.zoom) ?? R.zoom));
 $('zoomOutBtn').addEventListener('click', () => setZoom([...ZOOMS].reverse().find((z) => z < R.zoom) ?? R.zoom));
 
-let resizeTimer;
-window.addEventListener('resize', () => {
+// vẽ lại khi khung đọc đổi cỡ (xoay máy, ẩn/hiện thanh công cụ)
+let resizeTimer, lastSize = '';
+new ResizeObserver(() => {
+  const v = $('viewer');
+  const size = `${v.clientWidth}x${v.clientHeight}`;
+  if (size === lastSize) return;
+  lastSize = size;
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => R.book && renderPage(true), 250);
-});
+  resizeTimer = setTimeout(() => R.book && !turning && renderPage(true), 200);
+}).observe($('viewer'));
 
 /* ---------- vuốt / chạm ---------- */
 const hasSelection = () => {
@@ -348,21 +537,53 @@ const hasSelection = () => {
 let touch = null;
 const viewerEl = $('viewer');
 viewerEl.addEventListener('touchstart', (e) => {
-  if (e.touches.length !== 1) return (touch = null);
+  if (e.touches.length !== 1 || turning) return (touch = null);
   const t = e.touches[0];
-  touch = { x: t.clientX, y: t.clientY, t: Date.now(), hadSel: hasSelection() };
+  touch = { x: t.clientX, y: t.clientY, t: Date.now(), hadSel: hasSelection(), drag: null, lastX: t.clientX, lastT: Date.now(), vx: 0 };
 }, { passive: true });
+
+viewerEl.addEventListener('touchmove', (e) => {
+  if (!touch) return;
+  if (e.touches.length !== 1) { touch.drag?.finish(false); touch = null; return; }
+  const t = e.touches[0];
+  const dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  const now = Date.now();
+  if (!touch.drag) {
+    // chỉ bắt đầu kéo lật khi vuốt ngang ngay (nhấn giữ lâu là để chọn chữ)
+    if (touch.hadSel || hasSelection() || now - touch.t > 450) return;
+    if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+    if (viewerEl.scrollWidth > viewerEl.clientWidth + 2) return; // đang phóng to thì để cuộn
+    touch.drag = beginTurn(dx < 0 ? 1 : -1);
+    if (!touch.drag) { touch = null; return; }
+    touch.x = t.clientX - Math.sign(dx) * 1; // bắt đầu đúng chỗ ngón tay
+  }
+  e.preventDefault();
+  const W = $('stage').clientWidth;
+  const d = t.clientX - touch.x;
+  // mép tờ giấy chạy theo ngón tay
+  const rel = Math.min(1, Math.max(-1, (touch.drag.dir > 0 ? 1 : -1) + (d / W) * 1.15));
+  touch.drag.set(Math.acos(rel) / Math.PI);
+  if (now > touch.lastT) touch.vx = (t.clientX - touch.lastX) / (now - touch.lastT);
+  touch.lastX = t.clientX;
+  touch.lastT = now;
+}, { passive: false });
+
+viewerEl.addEventListener('touchcancel', () => { touch?.drag?.finish(false); touch = null; });
 viewerEl.addEventListener('touchend', (e) => {
   if (!touch) return;
-  const t = e.changedTouches[0];
-  const dx = t.clientX - touch.x, dy = t.clientY - touch.y, dt = Date.now() - touch.t;
   const start = touch;
   touch = null;
+  if (start.drag) {
+    const d = start.drag;
+    const fling = Date.now() - start.lastT < 120 ? start.vx : 0;
+    const complete = d.dir > 0 ? (d.p > 0.3 || fling < -0.35) && fling < 0.35 : (d.p < 0.7 || fling > 0.35) && fling > -0.35;
+    d.finish(complete);
+    return;
+  }
+  const t = e.changedTouches[0];
+  const dx = t.clientX - start.x, dy = t.clientY - start.y, dt = Date.now() - start.t;
   if (start.hadSel || hasSelection()) return;
-  const canScrollX = viewerEl.scrollWidth > viewerEl.clientWidth + 2;
-  if (!canScrollX && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy) && dt < 700) {
-    goTo(R.page + (dx < 0 ? 1 : -1));
-  } else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 350) {
+  if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && dt < 350) {
     e.preventDefault(); // tránh "click" giả lặp chạy lại lần nữa
     handleTap(t.clientX, t.clientY);
   }
@@ -374,15 +595,17 @@ viewerEl.addEventListener('click', (e) => {
 });
 
 function handleTap(x, y) {
+  if (turning) return;
   const p = $('page').getBoundingClientRect();
   const fx = (x - p.left) / p.width, fy = (y - p.top) / p.height;
   const hit = R.marks.find((m) => m.page === R.page && m.rects.some((r) => fx >= r.x && fx <= r.x + r.w && fy >= r.y - 0.004 && fy <= r.y + r.h + 0.004));
   if (hit) return openNoteDialog(hit);
-  // chạm mép trái / phải để lật trang (khi chưa phóng to)
   const v = viewerEl.getBoundingClientRect();
-  if (viewerEl.scrollWidth > viewerEl.clientWidth + 2) return;
-  if (x < v.left + v.width * 0.2) goTo(R.page - 1);
-  else if (x > v.right - v.width * 0.2) goTo(R.page + 1);
+  const zoomed = viewerEl.scrollWidth > viewerEl.clientWidth + 2;
+  // chạm mép trái / phải để lật trang (khi chưa phóng to); chạm giữa để ẩn/hiện thanh công cụ
+  if (!zoomed && x < v.left + v.width * 0.25) turnPage(-1);
+  else if (!zoomed && x > v.right - v.width * 0.25) turnPage(1);
+  else $('reader').classList.toggle('immersive');
 }
 
 /* =====================  CHỌN CHỮ → BÔI VÀNG / GHI CHÚ  ===================== */
